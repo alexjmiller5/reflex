@@ -230,3 +230,50 @@ occurrence per show ID and season. Frozen intent survives ambiguous responses,
 and existing tasks, including completed or deleted ones, remain unchanged.
 Previously observed episode IDs remain required even if a later scan omits them.
 All inventories must finish successfully before a journal update or task insert.
+
+## Completion reminders
+
+Set the service-side binding `SOMA_COMPLETION_RULES_TABLE` to a cataloged Soma
+table with `id`, `config` (JSON), and ordinary lifecycle columns. Leave it empty
+to disable this feature. Each live rule's config contains:
+
+- `source_table`, `title_column`, `status_column`, `finished_value`.
+- `title_template`, with a `{title}` placeholder.
+- `task_values`, keyed by actual destination task columns (for example initial
+  status, priority, lane and notes). It cannot override identity, lifecycle,
+  generated title or due date.
+
+`SOMA_TASKS_CONFIG` selects the destination table and its title/due columns.
+Without it, rules stay staged. The service needs read grants for the rules,
+source and destination columns, plus its existing insert-only task capability.
+Keep configuration and reminder wording in runtime rows, editable through Soma,
+rather than in this repository or client machine configuration.
+
+The existing daily run scans the configured sources. Each rule's initial scan
+records already-finished rows without creating reminders. Subsequent scans create
+at most one task per stable source ID; reopening and finishing the same source
+does not create another. New rules establish independent baselines. This is a
+daily observation, not an exact transition stream: completions first observed
+after the baseline are eligible, including newly added finished rows. Historical
+imports should occur before activation; an intermediate finish-and-reopen between
+scans is not observed.
+
+Plans freeze before insert-only delivery. Retries preserve user edits, completed
+tasks and tombstones. Disabling or removing a rule stops new plans but allows an
+interrupted delivery to finish. A changed source binding requires a new rule ID.
+Dry runs save neither baselines nor tasks. First activation requires reviewing the
+source inventory, then verifying the initial journal baseline before claiming
+the automation active. Never mark a real source finished merely to test delivery.
+
+Operator inspection and initial baseline use the **existing deployed worker**,
+including its single-container limit, volume reload and journal lock:
+
+```sh
+modal run app.py::completion_reminders --action status
+modal run app.py::completion_reminders --action baseline
+```
+
+These entrypoints call the deployed function by name. They do not create another
+journal writer or run the recurring/compliance sweep. Baseline initialization
+requires non-dry-run settings and refuses if completion state already exists.
+Use status afterward to read baseline, planned and pending counts without writes.

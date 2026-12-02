@@ -5,8 +5,8 @@ dispatcher (recurring tasks into Notion Tasks, Christmas gift rows into
 soma `gifts`, the credit-card keepalive, the compliance reconciler) + a
 Notion webhook receiver (event rules over the DBs still in Notion: Tasks,
 Projects, Synapse Executions). Migrated DBs (Books, Movies, Podcasts,
-Calendar, Trips, Gifts) are soma tables now - their catalog enforces
-what the rules here used to, so no rule targets them.
+Calendar, Trips, Gifts) are soma tables; legacy Notion rules do not target
+them. Optional reminders read their selected Soma source bindings.
 
 ## Architecture rule (the one that matters)
 
@@ -118,6 +118,17 @@ and the specs-as-intent carry over as-is.
   The first complete scan baselines existing completed seasons without backfill.
   Retained episode identities prevent disappearance from fabricating completion.
   Frozen plans precede insert-only delivery and preserve existing tombstones.
+* `completion_reminders.py` reads optional completion rules from the table selected
+  by `SOMA_COMPLETION_RULES_TABLE`. Runtime rows own source bindings, templates
+  and task values; the repo carries no personal reminder content. Each rule's
+  first daily scan baselines finished source rows without backfill. Later finished
+  source IDs produce one retained, insert-only task each. Rule IDs and source
+  bindings are stable; changing a source binding requires a new rule ID. Removed
+  rules stop new planning, while interrupted deliveries still recover from the
+  journal. No selected table means no completion-reminder reads or writes.
+  Operator baseline/status calls use the existing serialized `daily` worker,
+  without running unrelated recurring work. Baseline refuses existing completion
+  state; status reads counts without writes. No second volume writer is launched.
 * Hub row scans exhaust bounded pages and retain tombstones for the caller
   to interpret. They are not frozen snapshots. Insert-only writes require
   stable caller-owned IDs and a complete inserted/existing receipt; a
@@ -137,7 +148,8 @@ and the specs-as-intent carry over as-is.
 
 uv · pydantic-settings (env config) · httpx (Notion API, hub) · websockets
 (hub wake socket) · fastapi (webhook `Request`) · pytest · ruff.
-Config comes from env vars only: Modal Secret in the cloud, `op run` locally.
+Service bindings and credentials come from env vars: Modal Secret in the cloud,
+`op run` locally. Completion-rule content is runtime Soma data.
 `.env.tpl` is the canonical secrets manifest (op\:// refs, committed).
 Instantiate `Settings()` inside functions, never at import time.
 Notion credentials are optional only with a Soma task binding and every Notion

@@ -43,7 +43,10 @@ event_volume = modal.Volume.from_name(f"{APP_NAME}-events", create_if_missing=Tr
     retries=modal.Retries(max_retries=2, initial_delay=60.0),
 )
 def daily(
-    seed: dict | None = None, renames: dict | None = None, previous_policy: dict | None = None
+    seed: dict | None = None,
+    renames: dict | None = None,
+    previous_policy: dict | None = None,
+    completion_action: str | None = None,
 ):
     """Single serialized tick: drain, daily work when due (11:30 UTC), then
     listen on the hub's wake socket until just before the next tick.
@@ -72,6 +75,22 @@ def daily(
     event_volume.reload()  # No open volume handles until after this call.
     with locked_state("/state/events.json", commit=event_volume.commit) as journal:
         hub = HubClient(s.soma_hub_url, s.soma_hub_token, dry_run=s.dry_run)
+        if completion_action is not None:
+            from zoneinfo import ZoneInfo
+
+            from core.completion_reminders import completion_control
+
+            today = now.date()
+            if completion_action == "baseline" and s.soma_tasks_config is not None:
+                today = now.astimezone(ZoneInfo(s.soma_tasks_config["time_zone"])).date()
+            return completion_control(
+                hub,
+                journal,
+                s.soma_completion_rules_table,
+                s.soma_tasks_config,
+                today,
+                completion_action,
+            )
         if seed is not None:
             if s.dry_run or s.soma_event_policy is None:
                 raise ValueError("seeding requires a configured, non-dry-run subscription")
@@ -171,6 +190,13 @@ def _daily(s, journal, now):
             hub, journal, s.soma_season_reminders_config, s.soma_tasks_config, today
         ):
             print(line)
+    if s.soma_completion_rules_table:
+        from core.completion_reminders import dispatch_completions
+
+        for line in dispatch_completions(
+            hub, journal, s.soma_completion_rules_table, s.soma_tasks_config, today
+        ):
+            print(line)
     hub.save()
     print(f"daily reads: {hub.requests} hub requests")
 
@@ -190,6 +216,13 @@ def _daily(s, journal, now):
         raise RuntimeError("reconciler could not sweep every database - see SWEEP FAILED above")
     if not s.dry_run:
         journal["high_water"] = mark
+
+
+@app.local_entrypoint()
+def completion_reminders(action: str = "status"):
+    """Inspect delivery or initialize its first baseline in the existing serialized worker."""
+    worker = modal.Function.from_name(APP_NAME, "daily")
+    print(worker.remote(completion_action=action))
 
 
 @app.local_entrypoint()

@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from core.config import Settings
+from core.completion_reminders import dispatch_completions
 from core.dispatcher import dispatch
 from core.handlers import EVENT_DBS
 from core.hub import HubClient
@@ -38,6 +39,12 @@ def main() -> None:
     if s.soma_season_reminders_config is not None:
         for line in dispatch_seasons(
             hub, journal, s.soma_season_reminders_config, s.soma_tasks_config, today
+        ):
+            print(line)
+
+    if s.soma_completion_rules_table:
+        for line in dispatch_completions(
+            hub, journal, s.soma_completion_rules_table, s.soma_tasks_config, today
         ):
             print(line)
 

@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     soma_event_policy: dict | None = None
     soma_tasks_config: dict | None = None
     soma_season_reminders_config: dict | None = None
+    soma_completion_rules_table: str = ""
     notion_retired_sources: str = ""
 
     @model_validator(mode="after")
