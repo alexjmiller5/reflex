@@ -17,6 +17,7 @@ from core.dispatcher import dispatch
 from core.handlers import EVENT_DBS
 from core.hub import HubClient
 from core.notion import NotionClient
+from core.preferences import compare_preferences, resolve_preferences
 from core.reconciler import reconcile
 from core.registry import CARD_COLUMNS, SPEC_COLUMNS, load_cards, load_recurring
 from core.season_reminders import dispatch_seasons
@@ -24,8 +25,12 @@ from core.season_reminders import dispatch_seasons
 
 def main() -> None:
     s = Settings()
-    notion = NotionClient(s.notion_api_token, dry_run=s.dry_run)
     hub = HubClient(s.soma_hub_url, s.soma_hub_token, dry_run=s.dry_run)
+    if s.soma_preferences_source == "verify":
+        print(compare_preferences(s, hub))
+        return
+    s = resolve_preferences(s, hub)
+    notion = NotionClient(s.notion_api_token, dry_run=s.dry_run) if s.notion_api_token else None
     now = datetime.now(timezone.utc)
     today = now.astimezone(ZoneInfo("America/New_York")).date()
     journal = {}  # throwaway: the deployed journal lives on the Modal Volume

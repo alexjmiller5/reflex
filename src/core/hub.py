@@ -117,6 +117,19 @@ class HubClient:
             seen.add(cursor)
             body["after"] = cursor
 
+    def workflow_preferences(self) -> list[dict]:
+        page = self._post(
+            "/v1/rows/pull",
+            {
+                "table": "reflex_preferences",
+                "columns": ["id", "kind", "config", "deleted_at"],
+                "limit": 3,
+            },
+        )
+        if page["next_cursor"] is not None or not isinstance(page["rows"], list):
+            raise ValueError("invalid Reflex preferences page")
+        return page["rows"]
+
     def insert_rows(self, table: str, rows: list[dict]) -> dict | None:
         """Create stable identities without overwriting an existing row.
 

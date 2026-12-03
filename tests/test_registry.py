@@ -49,6 +49,12 @@ def test_soft_deleted_row_is_skipped():
     assert load_recurring([row(deleted_at="2026-09-02T00:00:00")]) == ()
 
 
+def test_blank_optional_gift_recipients_preserve_regular_recurring_task():
+    (spec,) = load_recurring([row(gift_recipients=None)])
+    assert spec.gift_recipients == ()
+    assert spec.templates[0].key == "water"
+
+
 def test_gift_recipient_spec_needs_no_templates():
     (spec,) = load_recurring(
         [

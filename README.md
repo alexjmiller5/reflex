@@ -204,6 +204,21 @@ Card keepalive tasks use the selected Soma binding and `keepalive_defaults`
 each card's occurrence identity is its `account_id`. An absent task binding
 preserves the existing Notion writer.
 
+## Preference sources
+
+`SOMA_PREFERENCES_SOURCE=env` is the default. It reads the existing task and
+season environment settings. With `soma`, Reflex reads both live preference
+records from `reflex_preferences` before opening the automation journal.
+`task-binding` carries the task binding and `season-reminders` explicitly
+enables or disables the season binding. Both records use envelope version 1.
+
+Use `modal run app.py::verify_preferences` against the deployed comparison
+entry point while normal scheduled runs continue with `env`. The command
+returns two match flags and leaves the journal unopened. A process explicitly
+configured with `verify` compares and exits. Invalid or unavailable records
+stop a Soma-selected run. Preserve the environment bindings during rollout
+so switching back to `env` reuses the existing journal and cursor.
+
 ## Season-completion reminders
 
 `SOMA_SEASON_REMINDERS_CONFIG` optionally adds prospective reminders to the

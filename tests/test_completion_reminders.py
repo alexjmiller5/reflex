@@ -261,7 +261,8 @@ def test_deployed_worker_baseline_uses_its_journal_without_running_daily_sweep(
 
     hub = Hub()
     hub.tables["media"] = [{"id": "old", "label": "Old", "state": "Finished"}]
-    settings = SimpleNamespace(
+    settings = core.config.Settings(
+        notion_api_token="test-notion-token",
         soma_hub_url="https://example.invalid",
         soma_hub_token="synthetic",
         dry_run=False,

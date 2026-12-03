@@ -31,4 +31,5 @@ jobs:
       # Secrets must exist BEFORE deploy - app.py references modal.Secret.from_name.
       - name: Push app secrets to Modal
         run: op inject -i .env.tpl | uv run scripts/sync_secrets.py reflex
-      - run: uv run modal deploy app.py
+      # Old and new Reflex containers must never write the same journal concurrently.
+      - run: uv run modal deploy --strategy recreate app.py

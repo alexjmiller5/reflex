@@ -47,6 +47,7 @@ def daily(
     renames: dict | None = None,
     previous_policy: dict | None = None,
     completion_action: str | None = None,
+    preferences_check: bool = False,
 ):
     """Single serialized tick: drain, daily work when due (11:30 UTC), then
     listen on the hub's wake socket until just before the next tick.
@@ -61,6 +62,7 @@ def daily(
     from core.config import Settings
     from core.event_state import locked_state
     from core.hub import HubClient
+    from core.preferences import compare_preferences, resolve_preferences
     from core.soma_events import (
         SomaEventConsumer,
         adopt_creation_policy,
@@ -71,10 +73,13 @@ def daily(
     from core.tick import note_backlog, run_tick
 
     s = Settings()
+    hub = HubClient(s.soma_hub_url, s.soma_hub_token, dry_run=s.dry_run)
+    if preferences_check or s.soma_preferences_source == "verify":
+        return compare_preferences(s, hub)
+    s = resolve_preferences(s, hub)
     now = datetime.now(timezone.utc)
     event_volume.reload()  # No open volume handles until after this call.
     with locked_state("/state/events.json", commit=event_volume.commit) as journal:
-        hub = HubClient(s.soma_hub_url, s.soma_hub_token, dry_run=s.dry_run)
         if completion_action is not None:
             from zoneinfo import ZoneInfo
 
@@ -223,6 +228,13 @@ def completion_reminders(action: str = "status"):
     """Inspect delivery or initialize its first baseline in the existing serialized worker."""
     worker = modal.Function.from_name(APP_NAME, "daily")
     print(worker.remote(completion_action=action))
+
+
+@app.local_entrypoint()
+def verify_preferences():
+    """Compare Soma and environment preferences without opening the journal."""
+    worker = modal.Function.from_name(APP_NAME, "daily")
+    print(worker.remote(preferences_check=True))
 
 
 @app.local_entrypoint()

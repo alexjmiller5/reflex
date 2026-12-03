@@ -81,6 +81,7 @@ def load_recurring(rows) -> tuple[RecurringSpec, ...]:
     for r in rows:
         if r.get("deleted_at"):
             continue
+        recipients = r["gift_recipients"]
         spec = RecurringSpec(
             key=r["key"],
             mode=r["mode"],
@@ -91,7 +92,7 @@ def load_recurring(rows) -> tuple[RecurringSpec, ...]:
             ),
             interval_months=r["interval_months"] or 0,
             interval_days=r["interval_days"] or 0,
-            gift_recipients=tuple(json.loads(r["gift_recipients"])),
+            gift_recipients=() if recipients is None else tuple(json.loads(recipients)),
         )
         valid = (
             spec.mode in ("relative", "fixed")

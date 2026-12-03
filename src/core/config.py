@@ -5,6 +5,7 @@ not at import time, so tests can run without secrets.
 """
 
 from datetime import datetime, timezone
+from typing import Literal
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
@@ -21,6 +22,7 @@ class Settings(BaseSettings):
     notion_tasks_place_tags: str = ""  # comma-separated Tags exempt from the default due date
     dry_run: bool = False
     soma_event_policy: dict | None = None
+    soma_preferences_source: Literal["env", "verify", "soma"] = "env"
     soma_tasks_config: dict | None = None
     soma_season_reminders_config: dict | None = None
     soma_completion_rules_table: str = ""
@@ -28,13 +30,19 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_selected_backends(self):
+        self.require_notion_for_selected_backends(
+            pending_soma_binding=self.soma_preferences_source in {"soma", "verify"}
+        )
+        return self
+
+    def require_notion_for_selected_backends(self, *, pending_soma_binding=False):
         from core.handlers import EVENT_DBS
 
+        needs_task_adapter = self.soma_tasks_config is None and not pending_soma_binding
         if not self.notion_api_token and (
-            self.soma_tasks_config is None or EVENT_DBS - set(self.retired_notion_sources)
+            needs_task_adapter or EVENT_DBS - set(self.retired_notion_sources)
         ):
             raise ValueError("Notion credentials are required for selected Notion backends")
-        return self
 
     @field_validator("soma_event_policy")
     @classmethod
