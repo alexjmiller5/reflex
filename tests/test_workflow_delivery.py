@@ -24,6 +24,7 @@ def test_deployment_manifest_preserves_optional_workflow_settings(monkeypatch):
         "SOMA_TASKS_CONFIG": json.dumps({"table": "work_items"}),
         "SOMA_SEASON_REMINDERS_CONFIG": "null",
         "SOMA_COMPLETION_RULES_TABLE": "fixture_rules",
+        "DAILY_HEALTHCHECK_URL": "https://heartbeat.example.invalid/reflex",
         "NOTION_RETIRED_SOURCES": ",".join(sorted(EVENT_DBS)),
     }
     # Simulate injection at the owning ENV boundary, then use the real deployed parser.
@@ -42,3 +43,4 @@ def test_deployment_manifest_preserves_optional_workflow_settings(monkeypatch):
     assert set(settings.retired_notion_sources) == EVENT_DBS
     assert settings.soma_season_reminders_config is None
     assert settings.soma_completion_rules_table == "fixture_rules"
+    assert settings.daily_healthcheck_url.get_secret_value() == runtime["DAILY_HEALTHCHECK_URL"]

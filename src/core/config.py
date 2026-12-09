@@ -7,7 +7,7 @@ not at import time, so tests can run without secrets.
 from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings
 
 from core.soma_events import _columns
@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     soma_hub_token: str
     notion_tasks_place_tags: str = ""  # comma-separated Tags exempt from the default due date
     dry_run: bool = False
+    daily_healthcheck_url: SecretStr = SecretStr("")
     soma_event_policy: dict | None = None
     soma_preferences_source: Literal["env", "verify", "soma"] = "env"
     soma_tasks_config: dict | None = None

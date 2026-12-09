@@ -51,7 +51,11 @@ and the specs-as-intent carry over as-is.
   `reflex-events` Modal Volume. Volume commits precede hub acknowledgments;
   one function/container owns the journal. Stop and drain an active consumer
   before replacing its deployment. Daily dispatch remains due at 11:30 UTC
-  with a durable success marker. Runtime policy and reconciled seed are
+  with a durable success marker. The production daily heartbeat uses
+  `DAILY_HEALTHCHECK_URL` from Reflex ENV after that marker commits. Monitor
+  the 11:30 UTC daily deadline with room for delayed event drains and retries.
+  Use `just run` or `--manual` for a manual tick that leaves the check alone.
+  Runtime policy and reconciled seed are
   operator state, never repository content. Notion sources are retired only
   by explicit runtime IDs; no event policy leaves that backend selected.
   Event and live-row comparisons accept JSON text matching a decoded array

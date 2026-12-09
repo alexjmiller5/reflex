@@ -48,6 +48,7 @@ def daily(
     previous_policy: dict | None = None,
     completion_action: str | None = None,
     preferences_check: bool = False,
+    manual: bool = False,
 ):
     """Single serialized tick: drain, daily work when due (11:30 UTC), then
     listen on the hub's wake socket until just before the next tick.
@@ -56,6 +57,7 @@ def daily(
     installed through this same serialized function before consumer activation.
     Optional renames ({table: {old: new}}) adopt the deployed policy after the
     hub renamed watched columns of the same subscription.
+    Manual CLI runs suppress the production heartbeat.
     """
     from datetime import datetime, timedelta, timezone
 
@@ -140,6 +142,8 @@ def daily(
         result = run_tick(
             journal, now, lambda: _daily(s, journal, now), consume=consume, dry_run=s.dry_run
         )
+        if result["daily"] and not (s.dry_run or manual):
+            _ping_daily(s.daily_healthcheck_url.get_secret_value())
         if consumer is not None:
             # Stops a minute before the next tick, so a last drain (up to 40 s)
             # never overlaps it, even across a redeploy. That tick's first drain
@@ -158,6 +162,31 @@ def daily(
                 note_backlog(journal, latest["incomplete"], datetime.now(timezone.utc))
         print(f"tick: {hub.requests} hub requests")
         return result
+
+
+def _ping_daily(url):
+    if not url:
+        return
+
+    from contextlib import closing
+    from http.client import HTTPException, HTTPSConnection
+    from urllib.parse import urlsplit
+
+    try:
+        check = urlsplit(url)
+        if check.scheme != "https" or not check.hostname:
+            raise ValueError("daily healthcheck requires an HTTPS URL")
+        target = check.path or "/"
+        if check.query:
+            target += "?" + check.query
+        # The check URL is a credential. This transport neither logs it nor follows redirects.
+        with closing(HTTPSConnection(check.hostname, check.port, timeout=5)) as connection:
+            connection.request("POST", target)
+            if not 200 <= connection.getresponse().status < 300:
+                raise HTTPException("daily healthcheck rejected the heartbeat")
+    except (OSError, HTTPException, ValueError):
+        # The daily marker is already committed. Monitoring cannot replay the work.
+        print("Daily Healthchecks.io heartbeat failed")
 
 
 def _daily(s, journal, now):

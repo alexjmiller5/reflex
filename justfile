@@ -35,7 +35,7 @@ deploy: test sync-secrets
 
 # Trigger daily() once against real Modal infra (not deployed - runs in a temp container)
 run:
-    op run --env-file=.env.tpl -- modal run app.py::daily
+    op run --env-file=.env.tpl -- modal run app.py::daily --manual
 
 # Same dispatch logic, no Modal at all - forced DRY_RUN so nothing writes to Notion
 # (PYTHONPATH=src: plain `uv run` doesn't apply pytest's pythonpath config,
