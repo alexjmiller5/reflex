@@ -288,3 +288,39 @@ def test_deployed_worker_baseline_uses_its_journal_without_running_daily_sweep(
     hub.tables = {}
     assert raw(completion_action="status")["rules"] == result["rules"]
     assert json.loads(journal_path.read_text()) == saved
+
+
+def test_dated_rule_ignores_finished_imports_but_accepts_a_recent_watch_once():
+    hub, state = Hub(), {}
+    hub.tables["rules"][0]["config"] = {**CONFIG, "completion_date_column": "watched"}
+    run(hub, state)
+    hub.tables["media"] = [
+        {"id": "new", "label": "Undated Import", "state": "Finished"},
+        {"id": "old", "label": "Historical Import", "state": "Finished", "watched": "2029-12-31"},
+        {"id": "future", "label": "Future", "state": "Finished", "watched": "2030-01-04"},
+    ]
+    day = date(2030, 1, 3)
+    dispatch_completions(hub, state, "rules", TASKS, day)
+    assert hub.tables["work_items"] == []
+    hub.tables["media"][0]["watched"] = "2030-01-03"
+    dispatch_completions(hub, state, "rules", TASKS, day)
+    dispatch_completions(hub, state, "rules", TASKS, day)
+    assert [row["name"] for row in hub.tables["work_items"]] == [
+        "Explore music from Undated Import, if interested",
+    ]
+
+
+def test_adding_date_policy_on_existing_rule_does_not_backfill():
+    hub, state = Hub(), {}
+    run(hub, state)
+    original_binding = copy.deepcopy(state["completion_reminders"]["rule-a"]["binding"])
+    hub.tables["rules"][0]["config"] = {**CONFIG, "completion_date_column": "watched"}
+    hub.tables["media"] = [
+        {"id": "old", "label": "Historical", "state": "Finished", "watched": "2029-12-31"},
+        {"id": "new", "label": "Recent", "state": "Finished", "watched": "2030-01-01"},
+    ]
+    run(hub, state)
+    assert state["completion_reminders"]["rule-a"]["binding"] == original_binding
+    assert [row["name"] for row in hub.tables["work_items"]] == [
+        "Explore music from Recent, if interested",
+    ]

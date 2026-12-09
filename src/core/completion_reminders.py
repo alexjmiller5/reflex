@@ -2,6 +2,7 @@
 
 import copy
 import json
+from datetime import date, timedelta
 
 from core.season_reminders import _inventory
 from core.soma_dispatch import _identity, _write_plan
@@ -22,6 +23,9 @@ def _config(row, columns):
     ):
         if not isinstance(config[key], str) or not config[key].strip():
             raise ValueError(f"completion rule requires {key}")
+    date_column = config.get("completion_date_column")
+    if date_column is not None and (not isinstance(date_column, str) or not date_column.strip()):
+        raise ValueError("completion_date_column must be a nonempty column name")
     config["title_template"].format(title="example")
     values = config["task_values"]
     protected = {
@@ -38,6 +42,16 @@ def _config(row, columns):
     if not isinstance(values, dict) or protected & values.keys():
         raise ValueError("task values cannot override identity, lifecycle, title or due date")
     return config
+
+
+def _has_recent_completion(value, earliest, today):
+    if not isinstance(value, str):
+        return False
+    try:
+        completed_on = date.fromisoformat(value.split("T", 1)[0])
+    except ValueError:
+        return False
+    return earliest <= completed_on <= today
 
 
 def dispatch_completions(hub, state, rules_table, task_config, today):
@@ -61,13 +75,21 @@ def dispatch_completions(hub, state, rules_table, task_config, today):
         }
         if key in records and records[key]["binding"] != binding:
             raise ValueError("source rebinding requires a new completion rule ID")
-        source = _inventory(
-            hub,
-            {"table": config["source_table"]},
-            [config["title_column"], config["status_column"]],
-        )
+        source_columns = [config["title_column"], config["status_column"]]
+        date_column = config.get("completion_date_column")
+        if date_column is not None:
+            source_columns.append(date_column)
+        source = _inventory(hub, {"table": config["source_table"]}, source_columns)
         baseline = key not in records
         record = records.setdefault(key, {"binding": binding, "plans": {}})
+        if date_column is not None:
+            previous_scan = record.get("observed_on")
+            earliest = (
+                date.fromisoformat(previous_scan) if previous_scan else today - timedelta(days=1)
+            )
+            record["observed_on"] = today.isoformat()
+        else:
+            record.pop("observed_on", None)
         for source_id, row in source.items():
             if (
                 row.get("deleted_at")
@@ -77,6 +99,10 @@ def dispatch_completions(hub, state, rules_table, task_config, today):
                 continue
             if baseline:
                 record["plans"][source_id] = {"items": [], "complete": True}
+                continue
+            if date_column is not None and not _has_recent_completion(
+                row.get(date_column), earliest, today
+            ):
                 continue
             title = row.get(config["title_column"])
             if not isinstance(title, str) or not title.strip():

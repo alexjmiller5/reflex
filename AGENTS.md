@@ -132,7 +132,11 @@ and the specs-as-intent carry over as-is.
   by `SOMA_COMPLETION_RULES_TABLE`. Runtime rows own source bindings, templates
   and task values; the repo carries no personal reminder content. Each rule's
   first daily scan baselines finished source rows without backfill. Later finished
-  source IDs produce one retained, insert-only task each. Rule IDs and source
+  source IDs produce one retained, insert-only task each. A rule with
+  `completion_date_column` requires a valid date between its previous
+  observation and today. On first use of this setting the window starts
+  yesterday, covering the normal daily interval without importing older dates.
+  Rule IDs and source
   bindings are stable; changing a source binding requires a new rule ID. Removed
   rules stop new planning, while interrupted deliveries still recover from the
   journal. No selected table means no completion-reminder reads or writes.
