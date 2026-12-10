@@ -21,6 +21,7 @@ def test_deployment_manifest_preserves_optional_workflow_settings(monkeypatch):
                 "tables": {"work_items": {"creation_defaults": {"priority": "High"}}},
             }
         ),
+        "SOMA_PREFERENCES_SOURCE": "soma",
         "SOMA_TASKS_CONFIG": json.dumps({"table": "work_items"}),
         "SOMA_SEASON_REMINDERS_CONFIG": "null",
         "SOMA_COMPLETION_RULES_TABLE": "fixture_rules",
@@ -38,6 +39,7 @@ def test_deployment_manifest_preserves_optional_workflow_settings(monkeypatch):
         monkeypatch.setenv(key, value)
     monkeypatch.delenv("NOTION_API_TOKEN", raising=False)
     settings = Settings(_env_file=None)
+    assert settings.soma_preferences_source == "soma"
     assert settings.soma_tasks_config == {"table": "work_items"}
     assert settings.soma_event_policy["subscription_id"] == "fixture"
     assert set(settings.retired_notion_sources) == EVENT_DBS
