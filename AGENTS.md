@@ -103,14 +103,14 @@ and the specs-as-intent carry over as-is.
   that policy and verifies an empty checkpoint before adoption, preserving the
   projection without historical default backfill. Other policy changes require
   a reconciled new subscription or the supported column-rename adoption.
-* `SOMA_PREFERENCES_SOURCE` defaults to `env`. The optional `soma` path
+* The deployed manifest selects `SOMA_PREFERENCES_SOURCE=soma`. Reflex
   validates the task and season preferences from one projected hub response
   before any automation effects. The comparison entry point reads that same
   projection and returns match flags before touching the Modal Volume.
   Preference reads use `HubClient` directly with exact id, kind, config and
   deleted_at grants. Adoptions and frozen intents remain in the same journal.
-* `soma_dispatch.py` owns the optional recurring task adapter, selected by
-  `SOMA_TASKS_CONFIG`. Stable template keys and retained occurrence/adoption
+* `soma_dispatch.py` owns the recurring task adapter selected by the resolved
+  task binding. Stable template keys and retained occurrence/adoption
   mappings preserve IDs across retries and title edits. Whole task/gift intent
   is journaled before inserts; partial recovery retains dependency edges.
   Missing adopted targets fail closed. Timed dues (UTC instants and floating
