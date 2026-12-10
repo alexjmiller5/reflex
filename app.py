@@ -79,6 +79,7 @@ def daily(
     if preferences_check or s.soma_preferences_source == "verify":
         return compare_preferences(s, hub)
     s = resolve_preferences(s, hub)
+    print(f"preferences source: {s.soma_preferences_source}")
     now = datetime.now(timezone.utc)
     event_volume.reload()  # No open volume handles until after this call.
     with locked_state("/state/events.json", commit=event_volume.commit) as journal:
