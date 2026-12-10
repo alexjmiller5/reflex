@@ -14,7 +14,6 @@ def test_deployment_manifest_preserves_optional_workflow_settings(monkeypatch):
         "NOTION_WEBHOOK_SECRET": "",
         "SOMA_HUB_URL": "https://example.invalid",
         "SOMA_HUB_TOKEN": "fixture",
-        "NOTION_TASKS_PLACE_TAGS": "",
         "SOMA_EVENT_POLICY": json.dumps(
             {
                 "subscription_id": "fixture",
@@ -22,8 +21,6 @@ def test_deployment_manifest_preserves_optional_workflow_settings(monkeypatch):
             }
         ),
         "SOMA_PREFERENCES_SOURCE": "soma",
-        "SOMA_TASKS_CONFIG": json.dumps({"table": "work_items"}),
-        "SOMA_SEASON_REMINDERS_CONFIG": "null",
         "SOMA_COMPLETION_RULES_TABLE": "fixture_rules",
         "DAILY_HEALTHCHECK_URL": "https://heartbeat.example.invalid/reflex",
         "NOTION_RETIRED_SOURCES": ",".join(sorted(EVENT_DBS)),
@@ -40,7 +37,8 @@ def test_deployment_manifest_preserves_optional_workflow_settings(monkeypatch):
     monkeypatch.delenv("NOTION_API_TOKEN", raising=False)
     settings = Settings(_env_file=None)
     assert settings.soma_preferences_source == "soma"
-    assert settings.soma_tasks_config == {"table": "work_items"}
+    assert settings.soma_tasks_config is None
+    assert not settings.place_tags
     assert settings.soma_event_policy["subscription_id"] == "fixture"
     assert set(settings.retired_notion_sources) == EVENT_DBS
     assert settings.soma_season_reminders_config is None

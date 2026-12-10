@@ -78,8 +78,14 @@ def daily(
     hub = HubClient(s.soma_hub_url, s.soma_hub_token, dry_run=s.dry_run)
     if preferences_check or s.soma_preferences_source == "verify":
         return compare_preferences(s, hub)
+    legacy_preferences = (
+        s.soma_tasks_config is not None
+        or s.soma_season_reminders_config is not None
+        or bool(s.notion_tasks_place_tags)
+    )
     s = resolve_preferences(s, hub)
-    print(f"preferences source: {s.soma_preferences_source}")
+    legacy_status = "configured" if legacy_preferences else "absent"
+    print(f"preferences source: {s.soma_preferences_source}; legacy preferences: {legacy_status}")
     now = datetime.now(timezone.utc)
     event_volume.reload()  # No open volume handles until after this call.
     with locked_state("/state/events.json", commit=event_volume.commit) as journal:
