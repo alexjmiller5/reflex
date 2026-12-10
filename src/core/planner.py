@@ -1,4 +1,4 @@
-"""Pure recurrence engine. No Notion, no I/O - dates in, decisions out."""
+"""Pure recurrence engine. No I/O - dates in, decisions out."""
 
 import calendar
 from dataclasses import dataclass

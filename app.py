@@ -8,7 +8,6 @@ only maps that logic onto Modal: image, secrets, endpoints, schedules.
 import json
 
 import modal
-from fastapi import HTTPException, Request
 
 APP_NAME = "reflex"  # also the Modal secret name (see justfile sync-secrets)
 
@@ -25,14 +24,10 @@ image = (
 secrets = [modal.Secret.from_name(APP_NAME)]
 TICK_MINUTES = 10  # between them the tick listens on the hub's wake socket
 
-# High-water mark for the reconciler's "since" window, persisted across runs.
-state = modal.Dict.from_name(f"{APP_NAME}-state", create_if_missing=True)
 event_volume = modal.Volume.from_name(f"{APP_NAME}-events", create_if_missing=True)
 
 
-# Retries absorb transient Notion/hub 5xx blips (one 500 used to cost the whole
-# day). Safe because a rerun is idempotent: dispatch skips tasks that already
-# exist and the high-water mark only advances on a clean finish.
+# Daily dispatch is idempotent, so retries can recover transient hub errors.
 @app.function(
     image=image,
     secrets=secrets,
@@ -79,9 +74,7 @@ def daily(
     if preferences_check or s.soma_preferences_source == "verify":
         return compare_preferences(s, hub)
     legacy_preferences = (
-        s.soma_tasks_config is not None
-        or s.soma_season_reminders_config is not None
-        or bool(s.notion_tasks_place_tags)
+        s.soma_tasks_config is not None or s.soma_season_reminders_config is not None
     )
     s = resolve_preferences(s, hub)
     legacy_status = "configured" if legacy_preferences else "absent"
@@ -197,19 +190,14 @@ def _ping_daily(url):
 
 
 def _daily(s, journal, now):
-    """Recurring dispatch and remaining Notion compliance, once per due day."""
-    from datetime import timedelta
+    """Dispatch scheduled Soma work once per due day."""
     from zoneinfo import ZoneInfo
 
     from core.dispatcher import dispatch
-    from core.handlers import EVENT_DBS
     from core.hub import HubClient
-    from core.notion import NotionClient
-    from core.reconciler import reconcile
     from core.registry import CARD_COLUMNS, SPEC_COLUMNS, load_cards, load_recurring
     from core.table_mirror import TableMirror
 
-    notion = NotionClient(s.notion_api_token, dry_run=s.dry_run) if s.notion_api_token else None
     today = now.astimezone(ZoneInfo("America/New_York")).date()
 
     hub = HubClient(s.soma_hub_url, s.soma_hub_token, dry_run=s.dry_run)
@@ -219,7 +207,7 @@ def _daily(s, journal, now):
     recurring = load_recurring(hub.pull_rows("recurring_specs", SPEC_COLUMNS))
     cards = load_cards(hub.pull_rows("cc_keepalive_cards", CARD_COLUMNS))
     for line in dispatch(
-        notion, today, recurring, cards, hub, task_config=s.soma_tasks_config, state=journal
+        today, recurring, cards, hub, task_config=s.soma_tasks_config, state=journal
     ):
         print(line)
 
@@ -240,23 +228,6 @@ def _daily(s, journal, now):
             print(line)
     hub.save()
     print(f"daily reads: {hub.requests} hub requests")
-
-    since = (
-        journal.get("high_water")
-        or state.get("high_water")
-        or (now - timedelta(days=1)).isoformat()
-    )
-    sources = EVENT_DBS - set(s.retired_notion_sources)
-    logs, mark = reconcile(notion, sources, since, now, place_tags=s.place_tags)
-    for line in logs:
-        print(line)
-    if mark is None:
-        # Some DB was unreachable: keep the window open so the next run
-        # re-sweeps it, and fail loudly (Modal emails on a failed schedule)
-        # rather than silently under-reporting compliance.
-        raise RuntimeError("reconciler could not sweep every database - see SWEEP FAILED above")
-    if not s.dry_run:
-        journal["high_water"] = mark
 
 
 @app.local_entrypoint()
@@ -300,46 +271,3 @@ def adopt_creation_rules(previous_policy_file: str):
     previous = json.loads(Path(previous_policy_file).read_text())
     worker = modal.Function.from_name(APP_NAME, "daily")
     print(worker.remote(previous_policy=previous))
-
-
-# max_containers bounds the cost of a flood: signature checking happens in
-# our container (Notion cannot send Modal proxy-auth headers), so unlike
-# synapse's proxy-authed endpoints, junk requests are not rejected at the edge.
-@app.function(image=image, secrets=secrets, min_containers=0, max_containers=8)
-@modal.fastapi_endpoint(method="POST")
-async def notion_webhook(request: Request):
-    from datetime import datetime, timezone
-
-    from core.config import Settings
-    from core.handlers import handle_event, handshake_token, verify_signature
-    from core.notion import NotionClient
-
-    s = Settings()
-    if not s.notion_api_token:
-        return {"ok": True, "ignored": "notion_disabled"}
-    body = await request.body()
-    payload = json.loads(body)
-    token = handshake_token(payload, s.notion_webhook_secret)
-    if token:  # one-time subscription handshake: surface it in logs
-        print(f"NOTION VERIFICATION TOKEN: {token}")
-        return {"ok": True}
-    if not verify_signature(
-        body, request.headers.get("X-Notion-Signature", ""), s.notion_webhook_secret
-    ):
-        raise HTTPException(status_code=401)
-    notion = NotionClient(s.notion_api_token, dry_run=s.dry_run)
-    now = datetime.now(timezone.utc)
-    # Notion sends one event per delivery (not a batch under "events" -
-    # pinned against the docs 2026-08-20; "batched" in their docs means
-    # multiple rapid edits get coalesced into fewer events upstream, not
-    # multiple events per HTTP request).
-    logs = handle_event(
-        payload,
-        notion,
-        now,
-        notion.me(),
-        place_tags=s.place_tags,
-        retired_sources=s.retired_notion_sources,
-    )
-    print(logs)
-    return {"ok": True, "handled": len(logs)}

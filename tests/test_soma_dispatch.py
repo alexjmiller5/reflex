@@ -81,7 +81,7 @@ def spec():
 
 def run(hub, state, recurring=None, config=None, today=None):
     return dispatch_life(
-        None, today or date(2026, 1, 1), (recurring or spec(),), (), hub, state, config or CONFIG
+        today or date(2026, 1, 1), (recurring or spec(),), (), hub, state, config or CONFIG
     )
 
 
@@ -294,8 +294,7 @@ def test_keepalive_reads_life_finance_and_creates_life_task():
     }
     card = KeepaliveCard("Card A", "acct-1")
     for _ in range(2):
-        # notion=None: neither a Notion Transactions read nor a Notion task write
-        dispatch_life(None, date(2026, 1, 1), (), (card,), hub, state, config)
+        dispatch_life(date(2026, 1, 1), (), (card,), hub, state, config)
     assert len(hub.rows) == 1
     row = next(iter(hub.rows.values()))
     assert row["tags"] == ["Finance"] and row["label"].startswith("My Card A card")
@@ -308,17 +307,15 @@ def test_keepalive_recent_life_transaction_creates_nothing():
 
     hub, state = FinanceHub([{"id": "t1", "account_id": "acct-1", "date": "2025-06-01"}]), {}
     config = {**CONFIG, "keepalive_defaults": {"tags": ["Finance"], "priority": "Medium"}}
-    dispatch_life(
-        None, date(2026, 1, 1), (), (KeepaliveCard("Card A", "acct-1"),), hub, state, config
-    )
+    dispatch_life(date(2026, 1, 1), (), (KeepaliveCard("Card A", "acct-1"),), hub, state, config)
     assert hub.rows == {}
 
 
-def test_dispatch_selection_never_calls_notion_task_writer():
+def test_dispatch_delivers_soma_tasks():
     from core.dispatcher import dispatch
 
     hub, state = Hub(), {}
-    dispatch(None, date(2026, 1, 1), (spec(),), (), hub, task_config=CONFIG, state=state)
+    dispatch(date(2026, 1, 1), (spec(),), (), hub, task_config=CONFIG, state=state)
     assert len(hub.rows) == 2
 
 
@@ -327,7 +324,7 @@ def test_selected_writer_requires_a_durable_journal():
 
     hub = Hub()
     with pytest.raises(ValueError, match="journal"):
-        dispatch(None, date(2026, 1, 1), (spec(),), (), hub, task_config=CONFIG)
+        dispatch(date(2026, 1, 1), (spec(),), (), hub, task_config=CONFIG)
     assert not hub.inserts
 
 

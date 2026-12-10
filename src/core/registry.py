@@ -11,9 +11,6 @@ import json
 from dataclasses import dataclass
 from datetime import date
 
-TASKS = "77ef5074-aa23-468a-b5fb-2692e78184db"
-PROJECTS = "30703953-a8af-8041-94b9-000b187b5b36"
-SYNAPSE = "2b103953-a8af-8062-971a-000b0e200122"
 
 KEEPALIVE_INACTIVE_DAYS = 365
 

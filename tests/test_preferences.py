@@ -5,7 +5,6 @@ import httpx
 import pytest
 
 from core.config import Settings
-from core.handlers import EVENT_DBS
 from core.hub import HubClient
 from core.preferences import compare_preferences, resolve_preferences
 from test_season_reminders import CONFIG as SEASON, TODAY, Hub as SeasonHub, episode
@@ -18,7 +17,6 @@ def settings(**overrides):
         **{
             "soma_hub_url": "https://hub.example",
             "soma_hub_token": "fixture-token",
-            "notion_retired_sources": ",".join(sorted(EVENT_DBS)),
             "soma_tasks_config": copy.deepcopy(TASK),
             **overrides,
         }

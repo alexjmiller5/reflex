@@ -162,5 +162,4 @@ def resolve_preferences(settings: Settings, hub) -> Settings:
             "soma_season_reminders_config": season,
         }
     )
-    resolved.require_notion_for_selected_backends()
     return resolved

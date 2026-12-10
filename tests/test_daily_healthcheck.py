@@ -24,7 +24,6 @@ def worker(monkeypatch, tmp_path):
 
     journal_path = tmp_path / "events.json"
     options = SimpleNamespace(
-        notion_api_token="fixture",
         soma_hub_url="https://example.invalid",
         soma_hub_token="fixture",
         soma_event_policy=None,
@@ -48,11 +47,11 @@ def worker(monkeypatch, tmp_path):
     def settings():
         monkeypatch.setenv("DAILY_HEALTHCHECK_URL", options.url)
         return settings_class(
-            notion_api_token=options.notion_api_token,
             soma_hub_url=options.soma_hub_url,
             soma_hub_token=options.soma_hub_token,
             soma_event_policy=options.soma_event_policy,
             dry_run=options.dry_run,
+            soma_tasks_config={},
         )
 
     def commit():

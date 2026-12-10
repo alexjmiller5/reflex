@@ -1,18 +1,13 @@
 # reflex
 
-All of Alex's native Notion automations, codified as code and deployed on
-[Modal](https://modal.com): a daily cron dispatcher (recurring tasks,
-compliance reconciler) plus a Notion webhook receiver (event-triggered
-rules). No Dockerfile, no Terraform - all infrastructure lives in `app.py`
-as code.
+Reflex runs recurring tasks, reminders, and event rules over Soma. Modal hosts the serialized worker and its deployment configuration lives in `app.py`.
 
 ## Layout
 
 ```
-app.py                 Modal shim - image, secrets, endpoints, schedule
+app.py                 Modal shim - image, secrets and schedule
 src/core/               business logic (plain Python, portable)
-src/core/registry.py   Notion ids + spec model/loaders (spec DATA lives in soma)
-src/core/notion.py     Notion API client
+src/core/registry.py   recurring spec models and Soma row loaders
 src/core/hub.py        soma hub client - pulls the spec tables at run time
 scripts/run_local.py   dry-run the dispatch logic with no Modal at all
 tests/                  pytest
@@ -30,10 +25,6 @@ status or checkbox, using the event's timestamp. Editing a title, note or
 date does not infer when a historical task was completed. Existing nonempty
 dates are preserved, and reopening a task clears its completion date.
 
-The daily sweep reports contradictory dates (for example, an open task with
-a completion date). Unknown historical dates stay blank without generating
-backfill tasks.
-
 ## Bootstrap (one-time, manual)
 
 1. `op-project-bootstrap .env.tpl --repo alexjmiller5/reflex` -
@@ -46,48 +37,16 @@ backfill tasks.
    `OP_SERVICE_ACCOUNT_TOKEN` GitHub secret.
    (Local `just dev` / `just run` need no `~/.modal.toml` either - the
    machine-wide `modal` wrapper injects the same 1P-held token.)
-2. For a Notion-backed deployment only, supply `NOTION_API_TOKEN` and optional
-   `NOTION_WEBHOOK_SECRET` through the server's secret delivery, then create
-   the webhook subscription (Notion has no API for this - integration
-   settings only):
-   - Deploy first (push to `main`) so `notion_webhook`'s URL exists.
-   - **Re-subscribing later** (new endpoint URL, new integration): clear
-     `NOTION_WEBHOOK_SECRET` first and redeploy. Notion posts the handshake
-     token unsigned, so the endpoint only accepts a handshake while no
-     secret is set - otherwise anyone could spray fake tokens into the logs
-     and have one adopted as the signing secret. A 401 on the handshake
-     means the old secret is still configured.
-   - `notion.so/profile/integrations` -> the integration -> **Webhooks**
-     tab -> paste the deployed endpoint URL -> subscribe to
-     `page.created` and `page.properties_updated`.
-   - Notion POSTs a one-time verification payload to the endpoint; it's
-     logged (`just logs`) and also shown directly in the integration UI -
-     copy the token either place.
-   - Update the project's ENV item by its stable vault/item IDs, preserving
-     all existing tags: `op-personal item edit <env-item-id> --vault <vault-id>
-     --tags "<existing-tags>" "NOTION_WEBHOOK_SECRET=<token>"`.
-   - `just sync-secrets` to push it to the deployed Modal secret, then
-     make a small test edit on any watched DB and confirm `just logs`
-     shows the event handled (not a 401).
-
 ## Local runs
 
-The default deployment manifest selects Soma. A Soma task binding and explicit
-retirement of every Notion event source allow `NOTION_API_TOKEN` to be absent.
-Any still-selected Notion backend requires that credential before startup.
-Without it, the Notion webhook acknowledges delivery without parsing or acting
-on the payload. Retired source IDs remain runtime configuration.
+The default deployment manifest reads task and season preferences from Soma.
 
-- `just run-local` - dry run: same dispatch logic with zero Modal involvement,
-  `DRY_RUN=true` forced so nothing writes to Notion (`scripts/run_local.py`).
-- `just run` - **not a dry run** - triggers `daily()` once against real Modal
-  infra (ephemeral container, not the deployed schedule) and performs real
-  writes to Notion.
+- `just run-local` runs dispatch in dry-run mode outside Modal.
+- `just run` triggers a manual Modal tick against Soma.
 
 ## Soma workflow events
 
-The scheduled `daily` function is a serialized ten-minute tick. Recurring dispatch
-and the remaining Notion compliance sweep still become due at 11:30 UTC and run
+The scheduled `daily` function is a serialized ten-minute tick. Recurring dispatch becomes due at 11:30 UTC and runs
 once per due day. Failed ticks do not advance the durable success marker. A
 hub GET that receives HTTP 500/502/503/504 retries twice after 1 and 2 seconds;
 exhaustion still fails the tick. Writes use journal recovery instead of HTTP
@@ -107,9 +66,7 @@ transition values, creation defaults, timezone and optional day boundary.
 A `creation_outcome.when` condition matches a scalar exactly or any value in
 an array; all named conditions must match. This supports several accepted
 categories while still requiring successful execution. No
-policy means no Soma event writes. `NOTION_RETIRED_SOURCES` is an explicit
-comma-separated list of migrated Notion data source IDs; it disables their old
-webhook rules and compliance sweeps without disabling unrelated sources.
+Event rules run only for a configured Soma policy.
 
 The subscription must advertise `durable-pull-v1` and `scalar-lifecycle-v1`, watch
 exactly the configured policy columns, and enable `lifecycle: true` for every
@@ -201,8 +158,7 @@ recipients retain the built-in task pair.
 
 Card keepalive tasks use the selected Soma binding and `keepalive_defaults`
 (tags, priority and optional lane);
-each card's occurrence identity is its `account_id`. An absent task binding
-preserves the existing Notion writer.
+each card's occurrence identity is its `account_id`.
 
 ## Preference sources
 

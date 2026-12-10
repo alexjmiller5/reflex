@@ -182,11 +182,10 @@ def test_selected_rules_reach_the_real_daily_dispatch(monkeypatch, enabled):
     import app
     import core.dispatcher
     import core.hub
-    import core.reconciler
     import core.table_mirror
     from core.config import Settings
 
-    hub, journal = Hub(), {"high_water": "2030-01-01"}
+    hub, journal = Hub(), {}
     hub.tables.update(recurring_specs=[], cc_keepalive_cards=[])
     hub.requests = 0
     hub.refresh = lambda: None
@@ -194,9 +193,7 @@ def test_selected_rules_reach_the_real_daily_dispatch(monkeypatch, enabled):
     monkeypatch.setattr(core.hub, "HubClient", lambda *a, **k: hub)
     monkeypatch.setattr(core.table_mirror, "TableMirror", lambda *a, **k: hub)
     monkeypatch.setattr(core.dispatcher, "dispatch", lambda *a, **k: [])
-    monkeypatch.setattr(core.reconciler, "reconcile", lambda *a, **k: ([], "2030-01-02"))
     settings = Settings(
-        notion_api_token="synthetic",
         soma_hub_url="https://example.invalid",
         soma_hub_token="synthetic",
         soma_tasks_config=TASKS,
@@ -262,7 +259,6 @@ def test_deployed_worker_baseline_uses_its_journal_without_running_daily_sweep(
     hub = Hub()
     hub.tables["media"] = [{"id": "old", "label": "Old", "state": "Finished"}]
     settings = core.config.Settings(
-        notion_api_token="test-notion-token",
         soma_hub_url="https://example.invalid",
         soma_hub_token="synthetic",
         dry_run=False,

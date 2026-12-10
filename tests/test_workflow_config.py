@@ -4,16 +4,15 @@ from pydantic import ValidationError
 from core.config import Settings
 
 BASE = {
-    "notion_api_token": "synthetic",
     "soma_hub_url": "https://hub.example",
     "soma_hub_token": "synthetic",
+    "soma_tasks_config": {},
 }
 
 
-def test_default_keeps_notion_authority():
+def test_default_environment_binding():
     settings = Settings(**BASE)
     assert settings.soma_event_policy is None
-    assert settings.retired_notion_sources == ()
 
 
 def test_runtime_policy_selects_only_explicit_sources():
@@ -23,12 +22,10 @@ def test_runtime_policy_selects_only_explicit_sources():
             "subscription_id": "sub",
             "tables": {"items": {"creation_defaults": {"priority": "Urgent"}}},
         },
-        notion_retired_sources="source-a, source-b",
     )
     assert settings.soma_event_policy["tables"]["items"]["creation_defaults"] == {
         "priority": "Urgent"
     }
-    assert settings.retired_notion_sources == ("source-a", "source-b")
 
 
 @pytest.mark.parametrize(

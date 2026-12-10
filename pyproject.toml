@@ -1,12 +1,11 @@
 [project]
 name = "reflex"
 version = "0.1.0"
-description = "All my Notion automations codified outside Notion - Modal cron dispatcher + webhook receiver"
+description = "Recurring tasks, event rules, and reminders for Soma"
 requires-python = ">=3.13"
 dependencies = [
     "httpx>=0.28",
     "pydantic-settings>=2.7",
-    "fastapi>=0.115",
     "websockets>=17.2",
 ]
 

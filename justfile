@@ -37,7 +37,7 @@ deploy: test sync-secrets
 run:
     op run --env-file=.env.tpl -- modal run app.py::daily --manual
 
-# Same dispatch logic, no Modal at all - forced DRY_RUN so nothing writes to Notion
+# Same dispatch logic, no Modal at all - forced DRY_RUN to suppress hub writes
 # (PYTHONPATH=src: plain `uv run` doesn't apply pytest's pythonpath config,
 # and Modal's add_local_dir only wires up `core` in the deployed container)
 run-local:

@@ -62,7 +62,7 @@ def _write_plan(plan, hub, state, state_key, records, snapshot):
     state[state_key] = records
 
 
-def dispatch_life(notion, today, recurring, cards, hub, state, config):
+def dispatch_life(today, recurring, cards, hub, state, config):
     columns = config["columns"]
     zone, start = ZoneInfo(config["time_zone"]), config.get("day_start_minutes", 0)
     rows = hub.pull_rows(config["table"], sorted({"id", "deleted_at", *columns.values()}))
@@ -238,11 +238,11 @@ def dispatch_life(notion, today, recurring, cards, hub, state, config):
         _write_plan(plan, hub, state, state_key, records, inventory)
         log.append(f"{spec.key}: occurrence {'previewed' if hub.dry_run else 'delivered'}")
     if cards:
-        log.extend(_keepalive(notion, today, cards, hub, state, config, snapshot))
+        log.extend(_keepalive(today, cards, hub, state, config, snapshot))
     return log
 
 
-def _keepalive(notion, today, cards, hub, state, config, snapshot):
+def _keepalive(today, cards, hub, state, config, snapshot):
     from core.dispatcher import recent_card_activity
 
     activity = recent_card_activity(hub, cards, today)
@@ -282,5 +282,5 @@ def _keepalive(notion, today, cards, hub, state, config, snapshot):
             match_titles=(title,),
             templates=(template,),
         )
-        log.extend(dispatch_life(notion, today, (recurring,), (), hub, state, config))
+        log.extend(dispatch_life(today, (recurring,), (), hub, state, config))
     return log

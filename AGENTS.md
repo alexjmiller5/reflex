@@ -1,26 +1,13 @@
 # AGENTS.md
 
-Alex's automations, codified as code and deployed on Modal: a daily cron
-dispatcher (recurring tasks into Notion Tasks, Christmas gift rows into
-soma `gifts`, the credit-card keepalive, the compliance reconciler) + a
-Notion webhook receiver (event rules over the DBs still in Notion: Tasks,
-Projects, Synapse Executions). Migrated DBs (Books, Movies, Podcasts,
-Calendar, Trips, Gifts) are soma tables; legacy Notion rules do not target
-them. Optional reminders read their selected Soma source bindings.
+Reflex uses one serialized Modal worker to deliver recurring tasks, reminders, and event rules over Soma.
 
 ## Architecture rule (the one that matters)
 
 **Business logic lives in** **`src/core/`** **as plain Python.** Only `app.py`
-imports `modal` - it is the deployment shim (image, secrets, endpoints,
-schedules). Within `src/core/`, only `notion.py` (Notion API) and `hub.py`
-(soma hub, including the vendored `table_pull.py` it drives) do network
-I/O - every other module (`registry.py`,
-`planner.py`, `rules.py`) is pure functions: dataclasses and dicts in, decisions
-out. Orchestrators consume injected clients; `event_state.py` alone owns the
-local durable journal. This keeps the logic trivially testable and
-portable - no backend abstraction, no `TaskBackend` interface; a future
-migration off Notion rewrites `notion.py` and the event rules, the planner
-and the specs-as-intent carry over as-is.
+imports `modal`. Orchestrators consume injected Soma clients and
+`event_state.py` owns the durable local journal. Keep task calculations
+and event decisions in plain Python.
 
 * **The recurring specs are DATA, not code - they live in soma**, in the
   `recurring_specs` and `cc_keepalive_cards` tables (see the `data` skill),
@@ -41,10 +28,8 @@ and the specs-as-intent carry over as-is.
   Mapping the optional task `dispatch` column requests the separate Agent
   Dispatch consumer for new AI-lane tasks. Existing/adopted tasks and retained
   occurrence plans are never rewritten to dispatch them.
-  `registry.py` ships only the Notion data-source ids, the
-  dataclasses, and the row loaders. Personal spec content (chores, finances,
-  people) must NEVER be committed to this repo - that's why it moved out.
-* The `DRY_RUN` env var (`Settings.dry_run`) gates all Notion and hub writes -
+  `registry.py` defines models and validates rows. Keep personal spec content in Soma.
+* The `DRY_RUN` env var (`Settings.dry_run`) gates hub writes -
   when true, automations run their full logic and log what they would have
   written instead of calling the API.
 * The ten-minute `daily` tick serializes event delivery and owns the
@@ -55,9 +40,7 @@ and the specs-as-intent carry over as-is.
   `DAILY_HEALTHCHECK_URL` from Reflex ENV after that marker commits. Monitor
   the 11:30 UTC daily deadline with room for delayed event drains and retries.
   Use `just run` or `--manual` for a manual tick that leaves the check alone.
-  Runtime policy and reconciled seed are
-  operator state, never repository content. Notion sources are retired only
-  by explicit runtime IDs; no event policy leaves that backend selected.
+  Runtime policy and the reconciled seed are operator state.
   Event and live-row comparisons accept JSON text matching a decoded array
   or object in the seed; genuine value mismatches still fail before ACK.
 * Events are notify-then-pull, never a per-minute poll: each tick drains once,
@@ -81,23 +64,13 @@ and the specs-as-intent carry over as-is.
   allows **5 deployed crons across ALL apps**, so track the budget. This app
   uses one slot. Overflow goes to GHA cron or CF Cron Triggers (see the
   `infra` skill).
-* Webhook endpoint is public (Notion can't send Modal proxy-auth headers) -
-  authenticated instead by verifying the `X-Notion-Signature` HMAC.
-* Webhook rules are scoped to the event: defaults run only on `page.created`;
-  timestamps follow changes to their own status/checkbox property, resolved
-  from `updated_properties` IDs. Use the event timestamp, preserve existing
-  nonempty dates, and ignore unrelated edits and trashed pages. The daily
-  reconciler reports contradictory dates, but missing historical dates are
-  unknown, not permission to backfill dates or creation defaults.
-  Skip self-authored events only when every author is Reflex; aggregated
-  events containing another author still need their property rules evaluated.
 * `rules.evaluate_transition` is the pure Soma policy evaluator. Column
   names, status values, defaults, excluded tags, timezone and optional day
   boundary come from runtime policy. Creation-outcome conditions accept exact
   scalar values or arrays of accepted values; all columns must match. It uses
   event time, preserves supplied
   values and explicit date edits, and never applies creation defaults to a
-  historical seed or an unrelated edit. The Notion evaluator remains separate.
+  historical seed or an unrelated edit.
   Same-column creation-rule changes use the serialized `adopt_creation_rules`
   operator entrypoint with the exact previous private policy. It drains under
   that policy and verifies an empty checkpoint before adoption, preserving the
@@ -160,16 +133,12 @@ and the specs-as-intent carry over as-is.
 
 ## Stack
 
-uv · pydantic-settings (env config) · httpx (Notion API, hub) · websockets
-(hub wake socket) · fastapi (webhook `Request`) · pytest · ruff.
+uv · pydantic-settings · httpx · websockets · pytest · ruff.
 Service bindings and credentials come from env vars: Modal Secret in the cloud,
 `op run` locally. Completion-rule content is runtime Soma data.
 `.env.tpl` is the canonical secrets manifest (op\:// refs, committed).
 Instantiate `Settings()` inside functions, never at import time.
-Notion credentials are optional only with a Soma task binding and every Notion
-event source explicitly retired. Selecting a Notion backend without its token
-fails before automation. Without the token, the Notion webhook acknowledges
-delivery without parsing the payload or constructing a Notion client.
+Task dispatch requires a Soma binding.
 
 ## Commands
 
