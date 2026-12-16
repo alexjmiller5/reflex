@@ -127,7 +127,12 @@ def daily(
 
         consumer = None
         if s.soma_event_policy is not None:
-            consumer = SomaEventConsumer(hub, journal, s.soma_event_policy)
+            consumer = SomaEventConsumer(
+                hub,
+                journal,
+                s.soma_event_policy,
+                retired_dates=(s.soma_tasks_config or {}).get("retired_dates"),
+            )
         latest = None
 
         def report(result):

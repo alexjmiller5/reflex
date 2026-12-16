@@ -53,6 +53,9 @@ class TableMirror:
 
     def pull_rows(self, table, columns, *, where=None):
         """Live rows and tombstones with at least `columns`, filtered by equality."""
+        # Never materialize unrelated history into the daily mirror.
+        if table == "history" and where:
+            return self.hub.pull_rows(table, columns, where=where)
         need = {*columns, "id", "deleted_at"}
         if not need <= set(self.columns.get(table, ())):
             self._pull({table: sorted(need | set(self.columns.get(table, ())))})

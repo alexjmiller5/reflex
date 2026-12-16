@@ -62,10 +62,32 @@ def _write_plan(plan, hub, state, state_key, records, snapshot):
     state[state_key] = records
 
 
+def apply_completion_history(rows, events, columns, closed):
+    """Overlay current episodes for planning only. Keep undated legacy schedules intact."""
+    latest = {}
+    for event in events:
+        if event.get("deleted_at") or event["old"] in closed or event["new"] not in closed:
+            continue
+        key = event["row_id"]
+        latest[key] = max(latest.get(key, ""), event["created_at"])
+    for row in rows:
+        if row.get(columns["status"]) not in closed:
+            row[columns["completed"]] = None
+        elif row["id"] in latest:
+            row[columns["completed"]] = latest[row["id"]]
+
+
 def dispatch_life(today, recurring, cards, hub, state, config):
     columns = config["columns"]
     zone, start = ZoneInfo(config["time_zone"]), config.get("day_start_minutes", 0)
     rows = hub.pull_rows(config["table"], sorted({"id", "deleted_at", *columns.values()}))
+    if closed := config.get("completion_history"):
+        events = hub.pull_rows(
+            "history",
+            ["row_id", "old", "new", "created_at", "deleted_at"],
+            where={"tbl": config["table"], "col": columns["status"]},
+        )
+        apply_completion_history(rows, events, columns, closed)
     snapshot = {row["id"]: row for row in rows}
     if len(rows) != len(snapshot):
         raise ValueError("task scan changed during pagination; retry a complete scan")

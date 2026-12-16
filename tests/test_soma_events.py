@@ -651,3 +651,12 @@ def test_creation_policy_adoption_refuses_unreconciled_or_unrelated_changes(prob
     with pytest.raises(ValueError):
         adopt_creation_policy(state, revised, previous, hub.subscription_status("sub"))
     assert state == before
+
+
+def test_retired_date_keeps_subscription_without_writing_legacy_field():
+    hub, state = setup()
+    hub.change({"state": "Done"}, "2026-01-01T01:00:00.000Z")
+    result = SomaEventConsumer(
+        hub, state, POLICY, now=lambda: NOW, retired_dates={"items": ["finished"]}
+    ).drain(DEADLINE)
+    assert not hub.patches and result["pending"] == 0 and hub.acked == 1

@@ -129,7 +129,7 @@ def adopt_creation_policy(state, policy, previous, status):
 
 
 class SomaEventConsumer:
-    def __init__(self, hub, state, policy, *, now=None):
+    def __init__(self, hub, state, policy, *, now=None, retired_dates=None):
         self.hub, self.state, self.policy = hub, state, policy
         self.subscription = policy["subscription_id"]
         self.key = "subscription:" + self.subscription
@@ -139,6 +139,17 @@ class SomaEventConsumer:
         self.data = copy.deepcopy(state[self.key])
         if self.data["policy"] != _digest(policy):
             raise ValueError("policy changed: reconcile and seed a new subscription")
+        # Keep the subscription shape and journal digest stable. Only active rules
+        # may propose patches, including when the hub replays an older delivery.
+        self.active_rules = copy.deepcopy(policy["tables"])
+        for table, dates in (retired_dates or {}).items():
+            rules = self.active_rules[table]
+            for kind in ("timestamps", "checkbox_timestamps"):
+                if kind in rules:
+                    rules[kind] = [r for r in rules[kind] if r["date"] not in dates]
+            for row in self.data["projection"][table].values():
+                for col in dates:
+                    row["pending"].pop(col, None)
         self.capable = False  # hub capabilities are checked once per consumer
         self.acked = None
 
@@ -204,7 +215,12 @@ class SomaEventConsumer:
             stamp = datetime.fromisoformat(event["recorded_at"].replace("Z", "+00:00"))
             row["pending"].update(
                 evaluate_transition(
-                    before, after, changed, stamp, config, created=operation == "insert"
+                    before,
+                    after,
+                    changed,
+                    stamp,
+                    self.active_rules[table],
+                    created=operation == "insert",
                 )
             )
             row["pending"] = {

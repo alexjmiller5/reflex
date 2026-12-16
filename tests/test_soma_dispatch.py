@@ -482,3 +482,26 @@ def test_ai_task_without_dispatch_binding_stays_manual():
     hub, state = Hub(), {}
     run(hub, state, lane_spec(), {**CONFIG, "columns": {**CONFIG["columns"], "lane": "who"}})
     assert "dispatch" not in next(iter(hub.rows.values()))
+
+
+def test_completion_history_reopens_and_preserves_untracked_legacy_dates():
+    from core.soma_dispatch import apply_completion_history
+
+    rows = [
+        {"id": key, "state": state, "finished": "2025-01-01"}
+        for key, state in (("a", "Done"), ("b", "Done"), ("c", "Open"), ("d", "Done"))
+    ]
+    events = [
+        {"row_id": "a", "old": "Open", "new": "Done", "created_at": "2026-01-15"},
+        {"row_id": "a", "old": "Done", "new": "Canceled", "created_at": "2026-01-16"},
+        {"row_id": "c", "old": "Open", "new": "Done", "created_at": "2026-01-17"},
+        {
+            "row_id": "d",
+            "old": "Open",
+            "new": "Done",
+            "created_at": "2026-01-18",
+            "deleted_at": "x",
+        },
+    ]
+    apply_completion_history(rows, events, CONFIG["columns"], ["Done", "Canceled"])
+    assert [r["finished"] for r in rows] == ["2026-01-15", "2025-01-01", None, "2025-01-01"]

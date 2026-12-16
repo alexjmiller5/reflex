@@ -178,3 +178,12 @@ mint one dedicated CI token pair. Open its stderr URL in the configured
 remote browser session and approve the displayed code. Both verified fields
 are saved together in the project vault through JSON stdin; no plaintext
 credential cache is written. Individual Modal field minting is refused.
+
+## History-backed dates
+
+A task binding can specify completion_history as the list of closed states.
+Daily planning then reads only that table's status transitions, outside the
+full-table mirror. Stored dates are a fallback for old closed records without
+events. A retired_dates map of table to legacy date columns disables those
+timestamp patches while retaining subscription column identities and the
+durable journal. Retiring the scheduler's date requires completion_history.

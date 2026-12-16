@@ -69,6 +69,18 @@ def _tasks(binding):
     ZoneInfo(binding["time_zone"])
     start = binding.get("day_start_minutes", 0)
     _require(type(start) is int and 0 <= start <= 1439)
+    if "completion_history" in binding:
+        values = binding["completion_history"]
+        _require(isinstance(values, list) and values and all(map(_text, values)))
+    if "retired_dates" in binding:
+        retired = binding["retired_dates"]
+        _require(isinstance(retired, dict))
+        for table, dates in retired.items():
+            _require(
+                _identifier(table) and isinstance(dates, list) and all(map(_identifier, dates))
+            )
+        if columns["completed"] in retired.get(binding["table"], []):
+            _require(bool(binding.get("completion_history")))
     defaults = binding.get("defaults", {})
     _require(isinstance(defaults, dict) and defaults.keys() <= columns.keys())
     adoptions = binding.get("adoptions", [])

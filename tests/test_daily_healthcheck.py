@@ -89,7 +89,7 @@ def worker(monkeypatch, tmp_path):
     monkeypatch.setattr(
         core.soma_events,
         "SomaEventConsumer",
-        lambda *a: SimpleNamespace(
+        lambda *a, retired_dates=None: SimpleNamespace(
             drain=lambda *a: {"incomplete": options.backlog},
         ),
     )
