@@ -231,6 +231,10 @@ def _daily(s, journal, now):
             hub, journal, s.soma_completion_rules_table, s.soma_tasks_config, today
         ):
             print(line)
+    from core.loan_reminders import dispatch_loans
+
+    for line in dispatch_loans(hub, s.soma_tasks_config, today):
+        print(line)
     hub.save()
     print(f"daily reads: {hub.requests} hub requests")
 

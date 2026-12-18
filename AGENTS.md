@@ -116,6 +116,12 @@ and event decisions in plain Python.
   Operator baseline/status calls use the existing serialized `daily` worker,
   without running unrelated recurring work. Baseline refuses existing completion
   state; status reads counts without writes. No second volume writer is launched.
+* `loan_reminders.py` runs in every daily dispatch: an `overlay` row tagged
+  `Loan` with non-empty `awaiting` whose `txns_<source>` date is over 90 days
+  old gets one task (id derived from the overlay id, lane Me, notes carry the
+  awaiting text, date, amount and overlay id). Clearing `awaiting` completes
+  the task if still open; a task closed by hand is never recreated. It stays
+  staged until the Tasks binding maps title, status, lane, due and notes.
 * Hub row scans exhaust bounded pages and retain tombstones for the caller
   to interpret. They are not frozen snapshots. Insert-only writes require
   stable caller-owned IDs and a complete inserted/existing receipt; a
